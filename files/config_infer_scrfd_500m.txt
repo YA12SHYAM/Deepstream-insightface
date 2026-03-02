@@ -1,0 +1,41 @@
+[property]
+gpu-id=0
+
+# Matches InsightFace exactly: (pixel - 127.5) / 128.0
+net-scale-factor=0.0078125
+offsets=127.5;127.5;127.5
+
+# No letterbox — InsightFace uses plain stretch resize (blobFromImage crop=False)
+maintain-aspect-ratio=0
+symmetric-padding=0
+
+# RGB — InsightFace feeds RGB to the model
+model-color-format=0
+
+# Use the explicit-shape ONNX (adds [1,N,C] batch dims so TRT sees proper tensors)
+onnx-file=det_500m_dynamic.onnx
+model-engine-file=det_500m_dynamic.onnx_b1_gpu0_fp32.engine
+
+# _batched blob names from the reshaped ONNX
+#output-blob-names=443_batched;446_batched;468_batched;471_batched;493_batched;496_batched
+output-blob-names=443_batched;446_batched;447_batched;468_batched;471_batched;472_batched;493_batched;496_batched;497_batched
+
+infer-dims=3;640;640
+batch-size=1
+network-mode=0
+workspace-size=4096
+
+num-detected-classes=1
+interval=0
+gie-unique-id=1
+process-mode=1
+network-type=0
+
+parse-bbox-func-name=NvDsInferParseCustomSCRFD
+custom-lib-path=./nvdsinfer_customparser_scrfd/libnvds_infercustomparser_scrfd.so
+
+[class-attrs-all]
+pre-cluster-threshold=0.45
+cluster-mode=2
+nms-iou-threshold=0.5
+topk=300

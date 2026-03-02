@@ -1,0 +1,41 @@
+[property]
+gpu-id=0
+net-scale-factor=0.0078125
+offsets=127.5;127.5;127.5
+model-color-format=0
+operate-on-class-ids=0
+
+onnx-file=w600k_mbf_dynamic.onnx
+model-engine-file=w600k_mbf_dynamic.onnx_b16_gpu0_fp32.engine
+
+# Ensure this matches the exact output node name of your ONNX model
+output-blob-names=516
+
+# The input shape of the model: Channels, Height, Width
+infer-dims=3;112;112
+
+# Processing as SGIE
+process-mode=2
+operate-on-gie-id=1
+
+# Tell SGIE to crop and run on class ID 0 (Faces) from the PGIE
+operate-on-class-ids=0
+
+batch-size=16
+network-mode=0
+workspace-size=4096
+
+# 100 = 'Other'. Best for raw embedding extraction to avoid classifier parsing errors.
+network-type=100
+
+# Must be unique; PGIE uses 1, so SGIE uses 2
+gie-unique-id=2
+
+# Required to attach the raw 512-dim float array to the object metadata
+output-tensor-meta=1
+
+# Optional but recommended: Prevent SGIE from running on tiny, blurry faces
+input-object-min-width=32
+input-object-min-height=32
+
+[class-attrs-all]
