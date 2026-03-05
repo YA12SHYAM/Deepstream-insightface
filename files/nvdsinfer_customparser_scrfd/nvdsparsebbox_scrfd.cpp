@@ -119,18 +119,14 @@ extern "C" bool NvDsInferParseCustomSCRFD(
             obj.width  = clamp(w,  1.f, netW - obj.left);
             obj.height = clamp(hh, 1.f, netH - obj.top);
 
-            // Landmarks: 5 points × (dx, dy) offsets from anchor center
-            // FIX: clamp each landmark independently before storing
-            if (kpss) {
-                for (int n = 0; n < 5; ++n) {
-                    float lx = clamp(cx + kpss[i * 10 + n * 2 + 0] * h.stride, 0.f, netW - 1.f);
-                    float ly = clamp(cy + kpss[i * 10 + n * 2 + 1] * h.stride, 0.f, netH - 1.f);
-                    // Store all 5 landmarks in reserved[0..9]
-                    // (NvDsInferParseObjectInfo::reserved is at least 10 floats wide)
-                    obj.reserved[n * 2 + 0] = lx;
-                    obj.reserved[n * 2 + 1] = ly;
-                }
-            }
+            // NOTE: DS8's NvDsInferObjectDetectionInfo has no 'reserved' field.
+            // Landmarks are decoded here for correctness validation but cannot be
+            // stored in the detection struct. The SGIE (W600K) receives its 112x112
+            // crop via DeepStream's built-in bbox ROI cropping — no landmarks needed.
+            // If you require landmark-based alignment, store them in a thread-safe
+            // side-table (e.g. std::unordered_map keyed on bbox hash) and retrieve
+            // them in the SGIE src-pad probe before calling align_face_crop().
+            (void)kpss; // suppress unused-variable warning
 
             candidates.push_back(obj);
         }

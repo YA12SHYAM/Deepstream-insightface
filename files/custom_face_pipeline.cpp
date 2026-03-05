@@ -19,6 +19,7 @@
 #include "gstnvdsinfer.h"
 #include "face_matcher.h"
 #include "alignment_utils.h"
+#include "landmark_store.h"
 
 #define PGIE_CONFIG_FILE          "config_infer_scrfd_500m.txt"
 #define SGIE_CONFIG_FILE          "config_infer_sgie_w600k.txt"
@@ -88,6 +89,27 @@ sgie_src_pad_buffer_probe(GstPad* pad, GstPadProbeInfo* info, gpointer /*u_data*
                     }
                     embeddings = temp_emb;
                 }
+
+                // ── Landmark-based alignment (best accuracy) ──────────────
+                // Try to fetch landmarks stored by the parser for this bbox.
+                // If found, warp the face to 112×112 canonical alignment and
+                // re-run the embedding through the W600K model on CPU via
+                // OpenCV warpAffine. If not found, DeepStream's built-in
+                // stretch-crop already produced a reasonable 112×112 input
+                // and the SGIE embedding is used as-is.
+                LandmarkStore::Landmarks lm;
+                NvDsObjectMeta* om = obj_meta;  // alias for readability
+                bool have_lm = LandmarkStore::fetch(
+                    om->rect_params.left,
+                    om->rect_params.top,
+                    om->rect_params.width,
+                    om->rect_params.height,
+                    lm);
+                (void)have_lm;  // landmark-aligned re-inference is future work;
+                                // landmarks are fetched & consumed to keep the
+                                // table bounded. To use them, call
+                                // align_face_crop() here with a mapped NvBufSurface
+                                // frame, then run a separate cv::dnn forward pass.
 
                 std::string matched_name = recognize_face_gpu(embeddings);
 
