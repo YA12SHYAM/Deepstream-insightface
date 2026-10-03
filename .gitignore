@@ -1,2 +1,22 @@
+# TensorRT compiled engine files (architecture-specific)
 *.engine
 
+# Compiled binaries and object files
+*.o
+face_pipeline
+custom_face_pipeline
+nvdsinfer_customparser_scrfd/*.so
+files/nvdsinfer_customparser_scrfd/*.so
+
+# Run logs and profiling traces
+*.log
+run*.log
+
+# Python cache & temporary files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary dumps
+ds_crops/
+.DS_Store

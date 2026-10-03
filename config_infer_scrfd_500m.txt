@@ -33,9 +33,9 @@ network-type=0
 
 parse-bbox-func-name=NvDsInferParseCustomSCRFD
 custom-lib-path=./nvdsinfer_customparser_scrfd/libnvds_infercustomparser_scrfd.so
+cluster-mode=2
 
 [class-attrs-all]
 pre-cluster-threshold=0.45
-cluster-mode=2
 nms-iou-threshold=0.5
 topk=300

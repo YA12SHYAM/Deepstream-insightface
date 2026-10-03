@@ -16,6 +16,7 @@ float* d_scores = nullptr;
 // Host (CPU) data
 int num_known_faces = 0;
 std::vector<std::string> known_names;
+static float* h_scores = nullptr;
 
 // CUDA Kernel: Calculates Cosine Similarity in parallel
 __global__ void cosine_similarity_kernel(const float* query, const float* db, float* scores, int num_faces) {
@@ -47,47 +48,45 @@ void init_face_database(const char* bin_file_path) {
 
     // 1. Read total number of faces
     file.read(reinterpret_cast<char*>(&num_known_faces), sizeof(int));
-    
-    // 2. Allocate CPU memory for all embeddings
-    size_t float_count = num_known_faces * EMB_SIZE;
-    float* h_db = new float[float_count];
-
-    // 3. Read Interleaved Data: [Name (32 bytes)] + [Embedding (2048 bytes)]
-    for (int i = 0; i < num_known_faces; i++) {
-        char name_buf[32];
-        
-        // Read the 32-byte name
-        file.read(name_buf, 32);
-        
-        // Ensure null-termination just in case
-        name_buf[31] = '\0'; 
-        known_names.push_back(std::string(name_buf));
-
-        // Read the 512 floats (2048 bytes) for this specific face
-        // We place it directly into the correct offset in the h_db array
-        file.read(reinterpret_cast<char*>(&h_db[i * EMB_SIZE]), EMB_SIZE * sizeof(float));
+    if (num_known_faces <= 0) {
+        std::cerr << "[GPU Matcher] ERROR: Database reports 0 faces." << std::endl;
+        return;
     }
 
+    // 2. Read all names sequentially: [Name_0 (32 bytes)], [Name_1 (32 bytes)], ...
+    known_names.clear();
+    for (int i = 0; i < num_known_faces; i++) {
+        char name_buf[32];
+        file.read(name_buf, 32);
+        name_buf[31] = '\0'; 
+        known_names.push_back(std::string(name_buf));
+    }
+
+    // 3. Read all embeddings sequentially: [Emb_0 (2048 bytes)], [Emb_1 (2048 bytes)], ...
+    size_t float_count = num_known_faces * EMB_SIZE;
+    float* h_db = new float[float_count];
+    file.read(reinterpret_cast<char*>(h_db), float_count * sizeof(float));
     file.close();
 
     // 4. Allocate VRAM
     cudaMalloc((void**)&d_database_embeddings, float_count * sizeof(float));
     cudaMalloc((void**)&d_query_embedding, EMB_SIZE * sizeof(float));
     cudaMalloc((void**)&d_scores, num_known_faces * sizeof(float));
+    h_scores = new float[num_known_faces];
     
     // 5. Push embeddings to VRAM
     cudaMemcpy(d_database_embeddings, h_db, float_count * sizeof(float), cudaMemcpyHostToDevice);
     
     delete[] h_db;
     
-    // Debug print to confirm clean data
-    if (num_known_faces > 0) {
-        std::cout << "[GPU Matcher] Loaded! First entry: " << known_names[0] << std::endl;
+    std::cout << "[GPU Matcher] Loaded " << num_known_faces << " faces from database." << std::endl;
+    for (int i = 0; i < num_known_faces; i++) {
+        std::cout << "  [" << i << "] " << known_names[i] << std::endl;
     }
 }
 
 std::string recognize_face_gpu(float* query_embedding_host) {
-    if (num_known_faces == 0 || !d_query_embedding) return "Unknown";
+    if (num_known_faces == 0 || !d_query_embedding || !h_scores) return "Unknown";
 
     // Push the incoming live face embedding to VRAM
     cudaMemcpy(d_query_embedding, query_embedding_host, EMB_SIZE * sizeof(float), cudaMemcpyHostToDevice);
@@ -101,7 +100,6 @@ std::string recognize_face_gpu(float* query_embedding_host) {
     cudaDeviceSynchronize(); 
 
     // Pull scores back to CPU to find the best match
-    float* h_scores = new float[num_known_faces];
     cudaMemcpy(h_scores, d_scores, num_known_faces * sizeof(float), cudaMemcpyDeviceToHost);
 
     float best_score = -1.0f;
@@ -113,20 +111,23 @@ std::string recognize_face_gpu(float* query_embedding_host) {
             best_match_idx = i;
         }
     }
-    delete[] h_scores;
 
-    // NO THRESHOLD: Always print the highest match and its exact score!
     if (best_match_idx >= 0) {
         char result[64];
-        snprintf(result, sizeof(result), "%s (%.2f)", known_names[best_match_idx].c_str(), best_score);
+        if (best_score >= MATCH_THRESHOLD) {
+            snprintf(result, sizeof(result), "%s (%.2f)", known_names[best_match_idx].c_str(), best_score);
+        } else {
+            snprintf(result, sizeof(result), "Unknown (closest: %s @ %.2f)", known_names[best_match_idx].c_str(), best_score);
+        }
         return std::string(result);
     } 
     
-    return "Database Error";
+    return "Unknown";
 }
 
 void cleanup_face_database() {
-    if (d_database_embeddings) cudaFree(d_database_embeddings);
-    if (d_query_embedding) cudaFree(d_query_embedding);
-    if (d_scores) cudaFree(d_scores);
+    if (d_database_embeddings) { cudaFree(d_database_embeddings); d_database_embeddings = nullptr; }
+    if (d_query_embedding) { cudaFree(d_query_embedding); d_query_embedding = nullptr; }
+    if (d_scores) { cudaFree(d_scores); d_scores = nullptr; }
+    if (h_scores) { delete[] h_scores; h_scores = nullptr; }
 }
